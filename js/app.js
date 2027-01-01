@@ -91,7 +91,7 @@
       try {
         st.zoom = +map.getZoom().toFixed(2); st.pitch = Math.round(map.getPitch());
         st.buildings = !!map.getLayer('k3d-buildings');
-        st.courseLayers = ['course-glow-outer', 'course-glow-mid', 'course-core', 'course-dash'].filter(function (id) { return map.getLayer(id); }).length;
+        st.courseLayers = ['course-glow-outer', 'course-glow-mid', 'course-casing', 'course-core', 'course-dash'].filter(function (id) { return map.getLayer(id); }).length;
         st.buildingFeatures = map.getLayer('k3d-buildings') ? map.queryRenderedFeatures({ layers: ['k3d-buildings'] }).length : 0;
       } catch (e) { st.err = e.message; }
     }
@@ -242,7 +242,7 @@
   function addCourseLayers() {
     if (!state.data) return;
     if (map.getSource('k3d-courses')) {
-      ['course-dash', 'course-core', 'course-glow-mid', 'course-glow-outer'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
+      ['course-dash', 'course-core', 'course-casing', 'course-glow-mid', 'course-glow-outer'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
       map.removeSource('k3d-courses');
     }
     map.addSource('k3d-courses', { type: 'geojson', data: courseGeoJSON(), lineMetrics: true });
@@ -266,6 +266,15 @@
         'line-width': ['interpolate', ['linear'], ['zoom'], 5, 3, 10, 7, 15, 12],
         'line-blur': 3,
         'line-opacity': ['case', sel, 0.85, 0.4]
+      }
+    });
+    map.addLayer({
+      id: 'course-casing', type: 'line', source: 'k3d-courses',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#0b3d5c',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 5, 3.4, 10, 5.6, 15, 8.5],
+        'line-opacity': night ? 0 : ['case', sel, 0.7, 0.35]
       }
     });
     map.addLayer({
@@ -298,6 +307,7 @@
     map.setPaintProperty('course-glow-outer', 'line-opacity', ['case', sel, night ? 0.6 : 0.42, night ? 0.3 : 0.2]);
     map.setPaintProperty('course-glow-mid', 'line-opacity', ['case', sel, 0.85, 0.4]);
     map.setPaintProperty('course-core', 'line-opacity', ['case', sel, 1, 0.75]);
+    if (map.getLayer('course-casing')) map.setPaintProperty('course-casing', 'line-opacity', night ? 0 : ['case', sel, 0.7, 0.35]);
     map.setFilter('course-dash', ['all', sel, visibilityFilter()]);
   }
 
@@ -309,7 +319,7 @@
   function applyCourseFilter() {
     if (map.getLayer('course-core')) {
       var f = visibilityFilter();
-      ['course-glow-outer', 'course-glow-mid', 'course-core'].forEach(function (id) { map.setFilter(id, f); });
+      ['course-glow-outer', 'course-glow-mid', 'course-casing', 'course-core'].forEach(function (id) { if (map.getLayer(id)) map.setFilter(id, f); });
       updateCourseSelectionPaint();
     }
     var vis = visibleCourses().map(function (c) { return c.id; });
