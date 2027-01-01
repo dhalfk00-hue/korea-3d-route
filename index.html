@@ -48,6 +48,24 @@
 
   <div class="loading" id="loading">지도를 불러오는 중…</div>
 
+  <div class="debug hidden" id="debugPanel" aria-hidden="true"></div>
+
+  <script>
+    /* 검수용 로그: 오류·경고를 모아 두고, 주소 끝에 &debug=1 이 있으면 화면에 보여 준다 */
+    (function () {
+      var log = window.__k3dLog = [];
+      function push(kind, msg) { log.push({ t: Date.now(), kind: kind, msg: String(msg).slice(0, 400) }); }
+      window.addEventListener('error', function (e) { push('error', (e.message || 'error') + (e.filename ? ' @' + e.filename.split('/').pop() + ':' + e.lineno : '')); });
+      window.addEventListener('unhandledrejection', function (e) { push('error', 'promise: ' + (e.reason && (e.reason.message || e.reason))); });
+      ['error', 'warn'].forEach(function (k) {
+        var orig = console[k];
+        console[k] = function () {
+          try { push(k, Array.prototype.map.call(arguments, function (a) { return a && a.message ? a.message : (typeof a === 'object' ? JSON.stringify(a) : a); }).join(' ')); } catch (x) { push(k, '(unprintable)'); }
+          return orig.apply(console, arguments);
+        };
+      });
+    })();
+  </script>
   <script src="vendor/maplibre-gl.js"></script>
   <script src="js/app.js"></script>
 </body>

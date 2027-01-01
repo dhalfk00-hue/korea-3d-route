@@ -25,7 +25,8 @@
     markers: {},       // courseId -> [{marker, el}]
     styleReady: false,
     dashStep: 0,
-    pitched: true
+    pitched: true,
+    debug: /(^|[#&])debug=1/.test(location.hash)
   };
 
   var $ = function (id) { return document.getElementById(id); };
@@ -46,6 +47,7 @@
     if (state.courseId) parts.push('course=' + encodeURIComponent(state.courseId));
     parts.push('theme=' + state.theme);
     if (state.courseId && state.stopIndex >= 0) parts.push('stop=' + (state.stopIndex + 1));
+    if (state.debug) parts.push('debug=1');
     var h = '#' + parts.join('&');
     if (location.hash !== h) history.replaceState(null, '', h);
   }
@@ -83,8 +85,41 @@
     return { top: 70, bottom: 40, left: open ? 410 : 370, right: 90 };
   }
 
+  function status() {
+    var st = { theme: state.theme, styleReady: state.styleReady, course: state.courseId, stop: state.stopIndex };
+    if (typeof map !== 'undefined' && map) {
+      try {
+        st.zoom = +map.getZoom().toFixed(2); st.pitch = Math.round(map.getPitch());
+        st.buildings = !!map.getLayer('k3d-buildings');
+        st.courseLayers = ['course-glow-outer', 'course-glow-mid', 'course-core', 'course-dash'].filter(function (id) { return map.getLayer(id); }).length;
+        st.buildingFeatures = map.getLayer('k3d-buildings') ? map.queryRenderedFeatures({ layers: ['k3d-buildings'] }).length : 0;
+      } catch (e) { st.err = e.message; }
+    }
+    var pins = document.querySelectorAll('.pin'); var shown = 0;
+    pins.forEach(function (p) { if (p.style.display !== 'none' && p.isConnected) shown++; });
+    st.pins = pins.length; st.pinsShown = shown;
+    var log = window.__k3dLog || [];
+    st.errors = log.filter(function (l) { return l.kind === 'error'; }).length;
+    st.warns = log.filter(function (l) { return l.kind === 'warn'; }).length;
+    return st;
+  }
+  window.__k3dStatus = status;
+  function showDebug() {
+    if (!state.debug) return;
+    var el = $('debugPanel');
+    el.classList.remove('hidden');
+    var draw = function () {
+      var log = (window.__k3dLog || []).slice(-12).map(function (l) { return '[' + l.kind + '] ' + l.msg; }).join('\n');
+      el.textContent = 'STATUS ' + JSON.stringify(status(), null, 1) + '\n---\n' + (log || '(console error/warn 없음)');
+    };
+    draw();
+    setInterval(draw, 1000);
+  }
+
   // ---------- map ----------
-  var map = new maplibregl.Map({
+  var map;
+  try {
+    map = new maplibregl.Map({
     container: 'map',
     style: STYLES.day,
     center: START_CAMERA.center,
@@ -100,6 +135,13 @@
     pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
     fadeDuration: 150
   });
+  } catch (err) {
+    console.error('map init failed: ' + (err && err.message));
+    var ld = $('loading');
+    ld.innerHTML = '<div class="fatal"><b>이 브라우저에서는 3D 지도를 켤 수 없어요.</b><br>WebGL(그래픽 가속)이 꺼져 있거나 지원되지 않는 환경이에요.<br>크롬·사파리·엣지 최신 버전에서 다시 열어 주세요.</div>';
+    showDebug();
+    return;
+  }
   map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
   window.__k3dMap = map; // 검수용
 
@@ -605,6 +647,7 @@
       selectCourse(h.course, { stop: st, silent: true });
     }
     writeHash();
+    showDebug();
     map.once('idle', function () { $('loading').classList.add('done'); });
     setTimeout(function () { $('loading').classList.add('done'); }, 6000);
   }

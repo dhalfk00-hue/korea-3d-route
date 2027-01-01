@@ -218,3 +218,11 @@ body.theme-night .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: i
   }
 }
 @media (min-width: 721px) { .mobile-title { display: none; } }
+
+/* 검수용 패널 (#...&debug=1) */
+.debug {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40; width: min(560px, 92vw);
+  max-height: 60vh; overflow: auto; background: rgba(0, 0, 0, 0.82); color: #d7ffe9; font: 12px/1.45 ui-monospace, Menlo, monospace;
+  padding: 10px 12px; border-radius: 10px; pointer-events: none; white-space: pre-wrap;
+}
+.fatal { max-width: 520px; padding: 24px; text-align: center; line-height: 1.6; }
