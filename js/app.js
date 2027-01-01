@@ -95,7 +95,7 @@
         st.buildingFeatures = map.getLayer('k3d-buildings') ? map.queryRenderedFeatures({ layers: ['k3d-buildings'] }).length : 0;
       } catch (e) { st.err = e.message; }
     }
-    var pins = document.querySelectorAll('.pin'); var shown = 0;
+    var pins = document.querySelectorAll('.pin-wrap'); var shown = 0;
     pins.forEach(function (p) { if (p.style.display !== 'none' && p.isConnected) shown++; });
     st.pins = pins.length; st.pinsShown = shown;
     var log = window.__k3dLog || [];
@@ -331,6 +331,10 @@
     }
   }
   map.on('style.load', onStyleLoad);
+  // 스타일이 가리키는 아이콘 중 스프라이트에 없는 것은 투명 1px로 채워 경고를 막는다
+  map.on('styleimagemissing', function (e) {
+    if (!map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) });
+  });
 
   // dash animation (가볍게 90ms 간격)
   var lastDash = 0;
@@ -371,17 +375,20 @@
     state.data.courses.forEach(function (c) {
       state.markers[c.id] = c.stops.map(function (s, i) {
         var el = document.createElement('div');
-        el.className = 'pin';
-        el.style.background = c.color;
-        el.style.color = c.color;
+        el.className = 'pin-wrap';
+        var shape = document.createElement('div');
+        shape.className = 'pin';
+        shape.style.background = c.color;
+        shape.style.color = c.color;
+        shape.innerHTML = '<b>' + (i + 1) + '</b>';
+        el.appendChild(shape);
         el.setAttribute('role', 'button');
         el.setAttribute('aria-label', c.title + ' ' + (i + 1) + '번 ' + s.name);
-        el.innerHTML = '<b>' + (i + 1) + '</b>';
         el.addEventListener('click', function (ev) {
           ev.stopPropagation();
           selectCourse(c.id, { stop: i });
         });
-        var marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, -4] })
+        var marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, 0] })
           .setLngLat(s.coord)
           .addTo(map);
         return { marker: marker, el: el };
@@ -391,8 +398,10 @@
   function refreshPinStates() {
     Object.keys(state.markers).forEach(function (cid) {
       state.markers[cid].forEach(function (m, i) {
-        m.el.classList.toggle('dim', !!state.courseId && cid !== state.courseId);
-        m.el.classList.toggle('active', cid === state.courseId && i === state.stopIndex);
+        var pin = m.el.firstChild;
+        pin.classList.toggle('dim', !!state.courseId && cid !== state.courseId);
+        pin.classList.toggle('active', cid === state.courseId && i === state.stopIndex);
+        m.el.style.zIndex = cid === state.courseId ? (i === state.stopIndex ? 3 : 2) : 1;
       });
     });
   }
