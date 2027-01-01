@@ -531,8 +531,8 @@
     c.path.forEach(function (p) { b.extend(p); });
     var fit = null;
     try { fit = map.cameraForBounds(b, { padding: pad, bearing: cam.bearing }); } catch (e) { fit = null; }
-    var center = fit && fit.center ? fit.center : cam.center;
-    var zoom = fit && typeof fit.zoom === 'number' ? Math.min(fit.zoom - 0.35, 15) : cam.zoom - (MOBILE_Q.matches ? 0.7 : 0);
+    var center = b.getCenter();
+    var zoom = fit && typeof fit.zoom === 'number' ? Math.min(fit.zoom + 0.1, 15) : cam.zoom - (MOBILE_Q.matches ? 0.7 : 0);
     var opts = { center: center, zoom: zoom, pitch: cam.pitch, bearing: cam.bearing, padding: pad, essential: true };
     if (instant) map.jumpTo(opts); else map.flyTo(Object.assign({ duration: 2600, curve: 1.5 }, opts));
   }
