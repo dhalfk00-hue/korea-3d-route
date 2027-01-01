@@ -10,7 +10,7 @@
     day: 'https://tiles.openfreemap.org/styles/liberty',
     night: 'https://tiles.openfreemap.org/styles/dark'
   };
-  var START_CAMERA = { center: [127.035, 37.527], zoom: 12.9, pitch: 58, bearing: -22 };
+  var START_CAMERA = { center: [126.992, 37.5275], zoom: 14.1, pitch: 62, bearing: -12 };
   var NATION_CAMERA = { center: [127.75, 36.05], zoom: 6.35, pitch: 28, bearing: 0 };
   var KOREA_BOUNDS = [[120.5, 31.0], [134.8, 40.8]];
   var CHECK = '예시 · 확인 필요';
@@ -187,8 +187,8 @@
       : ['interpolate', ['linear'], h, 0, '#f3efe6', 40, '#e9e6df', 120, '#dde1e8', 250, '#cfd7e6'];
     return {
       'fill-extrusion-color': color,
-      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.6, h],
-      'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 13, 0, 14.6, ['coalesce', ['get', 'render_min_height'], 0]],
+      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.8, h],
+      'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.8, ['coalesce', ['get', 'render_min_height'], 0]],
       'fill-extrusion-opacity': theme === 'night' ? 0.95 : 0.9,
       'fill-extrusion-vertical-gradient': true
     };
@@ -639,7 +639,7 @@
     buildMarkers();
     var h = readHash();
     if (h.theme === 'night') setTheme('night', { silent: true });
-    if (map.isStyleLoaded()) addCourseLayers();
+    if (state.styleReady) addCourseLayers();
     if (h.course && getCourse(h.course)) {
       var c = getCourse(h.course);
       var st = h.stop ? parseInt(h.stop, 10) - 1 : -1;
