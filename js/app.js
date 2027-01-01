@@ -10,7 +10,7 @@
     day: 'https://tiles.openfreemap.org/styles/liberty',
     night: 'https://tiles.openfreemap.org/styles/dark'
   };
-  var START_CAMERA = { center: [126.9585, 37.5205], zoom: 13.75, pitch: 60, bearing: -42 };
+  var START_CAMERA = { center: [126.9555, 37.5215], zoom: 14, pitch: 60, bearing: -42 };
   var NATION_CAMERA = { center: [127.75, 36.05], zoom: 6.35, pitch: 28, bearing: 0 };
   var KOREA_BOUNDS = [[120.5, 31.0], [134.8, 40.8]];
   var CHECK = '예시 · 확인 필요';
@@ -261,7 +261,7 @@
         map.setLight({ anchor: 'map', color: '#9fb0ff', intensity: 0.38, position: [1.3, 210, 40] });
         map.setSky({ 'sky-color': '#060a1c', 'horizon-color': '#3a2a78', 'fog-color': '#1a1440', 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.55 });
       } else {
-        map.setLight({ anchor: 'map', color: '#fffaf0', intensity: 0.5, position: [1.4, 210, 38] });
+        map.setLight({ anchor: 'map', color: '#ffffff', intensity: 0.26, position: [1.3, 200, 30] });
         map.setSky({ 'sky-color': '#7ab8f5', 'horizon-color': '#e9f3ff', 'fog-color': '#f3f5f8', 'sky-horizon-blend': 0.55, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.35 });
       }
     } catch (e) { /* 구형 브라우저 */ }
