@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>전국 3D 테마 코스 지도 · 1단계</title>
+  <meta name="description" content="대한민국 전국 3D 지도 위에서 낮과 야경을 바꿔 보며 테마 코스를 따라가는 지도 프로토타입" />
+  <meta name="theme-color" content="#0b1026" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230b1026'/%3E%3Cpath d='M14 44 L28 24 L38 36 L50 18' stroke='%233ef2c4' stroke-width='6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="vendor/maplibre-gl.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="theme-day">
+  <div id="map" aria-label="대한민국 3D 지도"></div>
+
+  <header class="topbar">
+    <div class="brand" title="전국 3D 테마 코스 지도">
+      <span class="brand-dot"></span><span class="brand-text">코스맵 3D</span>
+    </div>
+    <nav class="chips" id="themeChips" aria-label="테마 필터"></nav>
+  </header>
+
+  <div class="mobile-title"><span class="brand-dot"></span>코스맵 3D</div>
+
+  <div class="mode-toggle" role="group" aria-label="낮 또는 야경">
+    <button type="button" id="btnDay" class="mode-btn active" aria-pressed="true">☀️ 낮</button>
+    <button type="button" id="btnNight" class="mode-btn" aria-pressed="false">🌙 야경</button>
+  </div>
+
+  <div class="tools" aria-label="지도 도구">
+    <button type="button" id="btnNation" class="tool" title="전국 보기">🇰🇷<span>전국</span></button>
+    <button type="button" id="btnPitch" class="tool" title="2D/3D 전환">⛰️<span id="pitchLabel">2D</span></button>
+    <button type="button" id="btnLocate" class="tool" title="현재 위치로">📍<span>내 위치</span></button>
+    <button type="button" id="btnShare" class="tool" title="코스 링크 복사">🔗<span>링크</span></button>
+  </div>
+
+  <section class="course-panel" id="coursePanel" aria-label="코스 목록">
+    <div class="panel-head">
+      <strong>추천 코스</strong>
+      <span class="muted" id="courseCount"></span>
+    </div>
+    <div class="course-list" id="courseList"></div>
+  </section>
+
+  <aside class="stop-card hidden" id="stopCard" aria-live="polite"></aside>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="loading" id="loading">지도를 불러오는 중…</div>
+
+  <script src="vendor/maplibre-gl.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
