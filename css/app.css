@@ -227,3 +227,4 @@ body.theme-night .maplibregl-ctrl-group button .maplibregl-ctrl-icon { filter: i
   padding: 10px 12px; border-radius: 10px; pointer-events: none; white-space: pre-wrap;
 }
 .fatal { max-width: 520px; padding: 24px; text-align: center; line-height: 1.6; }
+@media (max-width: 720px) { body.card-open .toast { bottom: auto; top: calc(116px + var(--safe-t)); } }
