@@ -526,7 +526,14 @@
   // ---------- selection & camera ----------
   function flyToCourse(c, instant) {
     var cam = c.camera;
-    var opts = { center: cam.center, zoom: cam.zoom - (MOBILE_Q.matches ? 0.7 : 0), pitch: cam.pitch, bearing: cam.bearing, padding: cardPadding(), essential: true };
+    var pad = cardPadding();
+    var b = new maplibregl.LngLatBounds(c.path[0], c.path[0]);
+    c.path.forEach(function (p) { b.extend(p); });
+    var fit = null;
+    try { fit = map.cameraForBounds(b, { padding: pad, bearing: cam.bearing }); } catch (e) { fit = null; }
+    var center = fit && fit.center ? fit.center : cam.center;
+    var zoom = fit && typeof fit.zoom === 'number' ? Math.min(fit.zoom - 0.35, 15) : cam.zoom - (MOBILE_Q.matches ? 0.7 : 0);
+    var opts = { center: center, zoom: zoom, pitch: cam.pitch, bearing: cam.bearing, padding: pad, essential: true };
     if (instant) map.jumpTo(opts); else map.flyTo(Object.assign({ duration: 2600, curve: 1.5 }, opts));
   }
   function flyToStop(c, i, instant) {
