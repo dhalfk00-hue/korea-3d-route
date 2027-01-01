@@ -175,6 +175,7 @@
           else if (/primary|secondary/.test(l.id)) map.setPaintProperty(l.id, 'line-color', '#3a3570');
         } else if (l.type === 'symbol') {
           map.setPaintProperty(l.id, 'text-halo-color', '#080a22');
+          map.setPaintProperty(l.id, 'text-color', '#b8c0ee');
         }
       } catch (e) { /* 레이어마다 지원 속성이 달라 무시 */ }
     });
