@@ -10,7 +10,7 @@
     day: 'https://tiles.openfreemap.org/styles/liberty',
     night: 'https://tiles.openfreemap.org/styles/dark'
   };
-  var START_CAMERA = { center: [126.992, 37.5275], zoom: 14.1, pitch: 62, bearing: -12 };
+  var START_CAMERA = { center: [126.9555, 37.5175], zoom: 13.4, pitch: 60, bearing: -42 };
   var NATION_CAMERA = { center: [127.75, 36.05], zoom: 6.35, pitch: 28, bearing: 0 };
   var KOREA_BOUNDS = [[120.5, 31.0], [134.8, 40.8]];
   var CHECK = '예시 · 확인 필요';
@@ -26,6 +26,9 @@
     styleReady: false,
     dashStep: 0,
     pitched: true,
+    customCode: null,
+    draft: null,
+    landmarks: [],
     debug: /(^|[#&])debug=1/.test(location.hash)
   };
 
@@ -44,7 +47,8 @@
   }
   function writeHash() {
     var parts = [];
-    if (state.courseId) parts.push('course=' + encodeURIComponent(state.courseId));
+    if (state.courseId === 'custom' && state.customCode) parts.push('my=' + state.customCode);
+    else if (state.courseId) parts.push('course=' + encodeURIComponent(state.courseId));
     parts.push('theme=' + state.theme);
     if (state.courseId && state.stopIndex >= 0) parts.push('stop=' + (state.stopIndex + 1));
     if (state.debug) parts.push('debug=1');
@@ -91,7 +95,7 @@
       try {
         st.zoom = +map.getZoom().toFixed(2); st.pitch = Math.round(map.getPitch());
         st.buildings = !!map.getLayer('k3d-buildings');
-        st.courseLayers = ['course-glow-outer', 'course-glow-mid', 'course-casing', 'course-core', 'course-dash'].filter(function (id) { return map.getLayer(id); }).length;
+        st.courseLayers = ['course-glow-outer', 'course-glow-mid', 'course-casing', 'course-core', 'course-white', 'course-dash'].filter(function (id) { return map.getLayer(id); }).length;
         st.buildingFeatures = map.getLayer('k3d-buildings') ? map.queryRenderedFeatures({ layers: ['k3d-buildings'] }).length : 0;
       } catch (e) { st.err = e.message; }
     }
@@ -164,17 +168,53 @@
     });
   }
 
+  // v2: 잡라벨(POI·상점·정류장·도로 번호) 숨기고 동/구/강/대교 이름만 남긴다
+  function minimalLabels() {
+    var layers = map.getStyle().layers || [];
+    var keptRoadName = false;
+    var bridgeOnly = ['>=', ['index-of', '대교', ['coalesce', ['get', 'name:ko'], ['get', 'name'], '']], 0];
+    layers.forEach(function (l) {
+      if (l.type !== 'symbol') return;
+      var sl = l['source-layer'];
+      try {
+        if (sl === 'poi' || /shield|one_?way|oneway/.test(l.id)) {
+          map.setLayoutProperty(l.id, 'visibility', 'none');
+        } else if (sl === 'transportation_name') {
+          if (!keptRoadName) {
+            keptRoadName = true;
+            map.setFilter(l.id, bridgeOnly);
+            map.setLayoutProperty(l.id, 'symbol-placement', 'line');
+          } else {
+            map.setLayoutProperty(l.id, 'visibility', 'none');
+          }
+        }
+      } catch (e) { /* 일부 레이어는 속성이 다름 */ }
+    });
+  }
+
+  function dayTint() {
+    var layers = map.getStyle().layers || [];
+    layers.forEach(function (l) {
+      try {
+        if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#f3f5f8');
+        else if (l.type === 'fill' && l['source-layer'] === 'water') map.setPaintProperty(l.id, 'fill-color', '#a8d0f8');
+        else if (l.type === 'fill' && l['source-layer'] === 'building') map.setLayoutProperty(l.id, 'visibility', 'none');
+      } catch (e) { /* 무시 */ }
+    });
+  }
+
   function nightTint() {
     var layers = map.getStyle().layers || [];
     layers.forEach(function (l) {
       try {
-        if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#080a22');
-        else if (l.type === 'fill' && l['source-layer'] === 'water') map.setPaintProperty(l.id, 'fill-color', '#0b1a3e');
+        if (l.type === 'background') map.setPaintProperty(l.id, 'background-color', '#0b1020');
+        else if (l.type === 'fill' && l['source-layer'] === 'water') map.setPaintProperty(l.id, 'fill-color', '#0f1c3a');
+        else if (l.type === 'fill' && l['source-layer'] === 'building') map.setLayoutProperty(l.id, 'visibility', 'none');
         else if (l.type === 'line' && l['source-layer'] === 'transportation') {
           if (/motorway|trunk/.test(l.id)) map.setPaintProperty(l.id, 'line-color', '#7a5a2a');
           else if (/primary|secondary/.test(l.id)) map.setPaintProperty(l.id, 'line-color', '#3a3570');
         } else if (l.type === 'symbol') {
-          map.setPaintProperty(l.id, 'text-halo-color', '#080a22');
+          map.setPaintProperty(l.id, 'text-halo-color', '#0b1020');
           map.setPaintProperty(l.id, 'text-color', '#b8c0ee');
         }
       } catch (e) { /* 레이어마다 지원 속성이 달라 무시 */ }
@@ -182,15 +222,17 @@
   }
 
   function buildingPaint(theme) {
-    var h = ['coalesce', ['get', 'render_height'], 0];
+    // 높이 값이 없거나 0인 건물도 3~4층(14m)으로 세워 빈 평면을 줄인다
+    var raw = ['coalesce', ['get', 'render_height'], 14];
+    var h = ['case', ['>', raw, 0], raw, 14];
     var color = theme === 'night'
-      ? ['interpolate', ['linear'], h, 0, '#1b1d4d', 25, '#2e2a78', 60, '#2aa9cf', 120, '#ffc45e', 250, '#fff1c2']
-      : ['interpolate', ['linear'], h, 0, '#f3efe6', 40, '#e9e6df', 120, '#dde1e8', 250, '#cfd7e6'];
+      ? ['interpolate', ['linear'], h, 0, '#1b2548', 30, '#25305c', 60, '#2c3b6e', 110, '#3f7fb5', 180, '#56c6e0', 260, '#f0c66e']
+      : ['interpolate', ['linear'], h, 0, '#ffffff', 50, '#f4f6fa', 120, '#e6ebf2', 250, '#dde4ee'];
     return {
       'fill-extrusion-color': color,
-      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.8, h],
-      'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 13, 0, 13.8, ['coalesce', ['get', 'render_min_height'], 0]],
-      'fill-extrusion-opacity': theme === 'night' ? 0.95 : 0.9,
+      'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.4, h],
+      'fill-extrusion-base': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.4, ['coalesce', ['get', 'render_min_height'], 0]],
+      'fill-extrusion-opacity': theme === 'night' ? 0.96 : 0.94,
       'fill-extrusion-vertical-gradient': true
     };
   }
@@ -207,7 +249,7 @@
       type: 'fill-extrusion',
       source: src,
       'source-layer': 'building',
-      minzoom: 13,
+      minzoom: 12.5,
       filter: ['!=', ['get', 'hide_3d'], true],
       paint: buildingPaint(state.theme)
     }, firstSymbolLayerId());
@@ -216,11 +258,11 @@
   function atmosphere() {
     try {
       if (state.theme === 'night') {
-        map.setLight({ anchor: 'viewport', color: '#a9b8ff', intensity: 0.32, position: [1.2, 200, 35] });
-        map.setSky({ 'sky-color': '#050716', 'horizon-color': '#2b2466', 'fog-color': '#0a0c28', 'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.5, 'fog-ground-blend': 0.4 });
+        map.setLight({ anchor: 'map', color: '#9fb0ff', intensity: 0.38, position: [1.3, 210, 40] });
+        map.setSky({ 'sky-color': '#060a1c', 'horizon-color': '#3a2a78', 'fog-color': '#1a1440', 'sky-horizon-blend': 0.7, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.55 });
       } else {
-        map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.42, position: [1.2, 210, 40] });
-        map.setSky({ 'sky-color': '#8fc8ff', 'horizon-color': '#eef6ff', 'fog-color': '#ffffff', 'sky-horizon-blend': 0.5, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.2 });
+        map.setLight({ anchor: 'map', color: '#fffaf0', intensity: 0.5, position: [1.4, 210, 38] });
+        map.setSky({ 'sky-color': '#7ab8f5', 'horizon-color': '#e9f3ff', 'fog-color': '#f3f5f8', 'sky-horizon-blend': 0.55, 'horizon-fog-blend': 0.7, 'fog-ground-blend': 0.35 });
       }
     } catch (e) { /* 구형 브라우저 */ }
   }
@@ -242,7 +284,7 @@
   function addCourseLayers() {
     if (!state.data) return;
     if (map.getSource('k3d-courses')) {
-      ['course-dash', 'course-core', 'course-casing', 'course-glow-mid', 'course-glow-outer'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
+      ['course-dash', 'course-white', 'course-core', 'course-casing', 'course-glow-mid', 'course-glow-outer'].forEach(function (id) { if (map.getLayer(id)) map.removeLayer(id); });
       map.removeSource('k3d-courses');
     }
     map.addSource('k3d-courses', { type: 'geojson', data: courseGeoJSON(), lineMetrics: true });
@@ -287,6 +329,15 @@
       }
     });
     map.addLayer({
+      id: 'course-white', type: 'line', source: 'k3d-courses',
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#ffffff',
+        'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.6, 10, 1.2, 15, 2],
+        'line-opacity': ['case', sel, 0.95, 0.5]
+      }
+    });
+    map.addLayer({
       id: 'course-dash', type: 'line', source: 'k3d-courses',
       filter: sel,
       layout: { 'line-cap': 'butt', 'line-join': 'round' },
@@ -307,6 +358,7 @@
     map.setPaintProperty('course-glow-outer', 'line-opacity', ['case', sel, night ? 0.6 : 0.42, night ? 0.3 : 0.2]);
     map.setPaintProperty('course-glow-mid', 'line-opacity', ['case', sel, 0.85, 0.4]);
     map.setPaintProperty('course-core', 'line-opacity', ['case', sel, 1, 0.75]);
+    if (map.getLayer('course-white')) map.setPaintProperty('course-white', 'line-opacity', ['case', sel, 0.95, 0.5]);
     if (map.getLayer('course-casing')) map.setPaintProperty('course-casing', 'line-opacity', night ? 0 : ['case', sel, 0.7, 0.35]);
     map.setFilter('course-dash', ['all', sel, visibilityFilter()]);
   }
@@ -319,7 +371,7 @@
   function applyCourseFilter() {
     if (map.getLayer('course-core')) {
       var f = visibilityFilter();
-      ['course-glow-outer', 'course-glow-mid', 'course-casing', 'course-core'].forEach(function (id) { if (map.getLayer(id)) map.setFilter(id, f); });
+      ['course-glow-outer', 'course-glow-mid', 'course-casing', 'course-core', 'course-white'].forEach(function (id) { if (map.getLayer(id)) map.setFilter(id, f); });
       updateCourseSelectionPaint();
     }
     var vis = visibleCourses().map(function (c) { return c.id; });
@@ -331,7 +383,8 @@
   function onStyleLoad() {
     try {
       koreanLabels();
-      if (state.theme === 'night') nightTint();
+      minimalLabels();
+      if (state.theme === 'night') nightTint(); else dayTint();
       add3DBuildings();
       atmosphere();
       addCourseLayers();
@@ -382,30 +435,50 @@
   $('btnNight').addEventListener('click', function () { setTheme('night'); });
 
   // ---------- markers ----------
-  function buildMarkers() {
-    state.data.courses.forEach(function (c) {
-      state.markers[c.id] = c.stops.map(function (s, i) {
-        var el = document.createElement('div');
-        el.className = 'pin-wrap';
-        var shape = document.createElement('div');
-        shape.className = 'pin';
-        shape.style.background = c.color;
-        shape.style.color = c.color;
-        shape.innerHTML = '<b>' + (i + 1) + '</b>';
-        el.appendChild(shape);
-        el.setAttribute('role', 'button');
-        el.setAttribute('aria-label', c.title + ' ' + (i + 1) + '번 ' + s.name);
-        el.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          selectCourse(c.id, { stop: i });
-        });
-        var marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, 0] })
-          .setLngLat(s.coord)
-          .addTo(map);
-        return { marker: marker, el: el };
+  function buildCourseMarkers(c) {
+    (state.markers[c.id] || []).forEach(function (m) { m.marker.remove(); });
+    state.markers[c.id] = c.stops.map(function (s, i) {
+      var el = document.createElement('div');
+      el.className = 'pin-wrap';
+      var shape = document.createElement('div');
+      shape.className = 'pin';
+      shape.style.background = c.color;
+      shape.style.color = c.color;
+      shape.innerHTML = '<b>' + (i + 1) + '</b>';
+      el.appendChild(shape);
+      el.setAttribute('role', 'button');
+      el.setAttribute('aria-label', c.title + ' ' + (i + 1) + '번 ' + s.name);
+      el.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        selectCourse(c.id, { stop: i });
       });
+      var marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: [0, 0] })
+        .setLngLat(s.coord)
+        .addTo(map);
+      return { marker: marker, el: el };
     });
   }
+  function buildMarkers() {
+    state.data.courses.forEach(buildCourseMarkers);
+  }
+
+  // 랜드마크 글로우 핀 (남산서울타워·롯데월드타워·63빌딩 등)
+  function buildLandmarks() {
+    (state.data.landmarks || []).forEach(function (lm) {
+      var el = document.createElement('div');
+      el.className = 'lm';
+      el.innerHTML = '<i></i><span>' + esc(lm.name) + '</span>';
+      var mk = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat(lm.coord).addTo(map);
+      state.landmarks.push({ marker: mk, el: el });
+    });
+    syncLandmarks();
+  }
+  function syncLandmarks() {
+    var show = map.getZoom() >= 10.8;
+    state.landmarks.forEach(function (l) { l.el.style.display = show ? '' : 'none'; });
+  }
+  map.on('zoomend', syncLandmarks);
+
   function refreshPinStates() {
     Object.keys(state.markers).forEach(function (cid) {
       state.markers[cid].forEach(function (m, i) {
@@ -445,6 +518,7 @@
     list.innerHTML = '';
     if (!vis.length) {
       list.innerHTML = '<div class="empty">아직 <b>' + esc(state.filter) + '</b> 코스가 없어요. 2단계에서 크리에이터 코스가 들어오면 여기에 보여요.</div>';
+      renderEditRow();
       return;
     }
     vis.forEach(function (c) {
@@ -459,6 +533,20 @@
       b.addEventListener('click', function () { selectCourse(c.id, { stop: -1 }); });
       list.appendChild(b);
     });
+    renderEditRow();
+  }
+  function renderEditRow() {
+    var row = $('editRow');
+    row.innerHTML = '';
+    var cur = getCourse(state.courseId);
+    if (!cur) { row.classList.add('hidden'); return; }
+    row.classList.remove('hidden');
+    var e = document.createElement('button');
+    e.type = 'button';
+    e.className = 'edit-btn';
+    e.textContent = cur.id === 'custom' ? '✏️ 내 코스 다시 수정하기' : '✏️ 이 코스를 내 코스로 복사·수정';
+    e.addEventListener('click', openEditor);
+    row.appendChild(e);
   }
 
   // ---------- stop card ----------
@@ -513,7 +601,10 @@
       '<button type="button" id="scPrev"' + (state.stopIndex === 0 ? ' disabled' : '') + '>◀ 이전 스톱</button>' +
       '<button type="button" id="scNext"' + (state.stopIndex === last ? ' disabled' : '') + '>다음 스톱 ▶</button>' +
       '</div>' +
-      '<div class="sc-foot">핀 위치와 코스선은 대략값이에요. 방문 전 영업시간·운영 여부를 공식 안내에서 확인하세요.</div>';
+      '<button type="button" class="edit-btn" id="scEdit">✏️ ' + (c.id === 'custom' ? '내 코스 다시 수정하기' : '이 코스를 내 코스로 복사·수정') + '</button>' +
+      '<div class="sc-foot">' + (c.id === 'custom'
+        ? '이 코스는 링크를 만든 사람이 직접 고친 내용이에요. 메뉴·메모는 확인되지 않은 정보일 수 있어요.'
+        : '핀 위치는 OpenStreetMap 장소 기준, 코스선은 자동차 경로 기준이에요. 방문 전 영업시간·운영 여부를 공식 안내에서 확인하세요.') + '</div>';
     card.classList.remove('hidden');
     document.body.classList.add('card-open');
     $('coursePanel').classList.add('hidden');
@@ -521,6 +612,7 @@
     $('scClose').addEventListener('click', function () { state.stopIndex = -1; refreshPinStates(); renderStopCard(); writeHash(); });
     $('scPrev').addEventListener('click', function () { goStop(state.stopIndex - 1); });
     $('scNext').addEventListener('click', function () { goStop(state.stopIndex + 1); });
+    $('scEdit').addEventListener('click', openEditor);
   }
 
   // ---------- selection & camera ----------
@@ -578,6 +670,185 @@
     updateCourseSelectionPaint();
     renderStopCard();
     writeHash();
+  }
+
+  // ---------- 내 코스로 복사·수정 (로그인·DB 없이 링크에 담기) ----------
+  var LIMIT = { title: 60, name: 40, menu: 80, memo: 200, stops: 12 };
+  function clip(v, n) { return String(v == null ? '' : v).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n); }
+  function inKorea(c) {
+    return Array.isArray(c) && c.length === 2 && isFinite(c[0]) && isFinite(c[1]) &&
+      c[0] > KOREA_BOUNDS[0][0] && c[0] < KOREA_BOUNDS[1][0] && c[1] > KOREA_BOUNDS[0][1] && c[1] < KOREA_BOUNDS[1][1];
+  }
+  function b64u(bytes) {
+    var bin = '';
+    for (var i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function unb64u(str) {
+    str = str.replace(/-/g, '+').replace(/_/g, '/');
+    while (str.length % 4) str += '=';
+    var bin = atob(str), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function pipe(bytes, stream) {
+    return new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  function encodeCustom(obj) {
+    var bytes = new TextEncoder().encode(JSON.stringify(obj));
+    if (window.CompressionStream) {
+      try {
+        return pipe(bytes, new CompressionStream('deflate-raw')).then(function (z) { return 'z' + b64u(z); }, function () { return 'j' + b64u(bytes); });
+      } catch (e) { /* 아래로 */ }
+    }
+    return Promise.resolve('j' + b64u(bytes));
+  }
+  function decodeCustom(code) {
+    try {
+      var kind = code.charAt(0), bytes = unb64u(code.slice(1));
+      var p = kind === 'z' ? pipe(bytes, new DecompressionStream('deflate-raw')) : Promise.resolve(bytes);
+      return p.then(function (b) { return JSON.parse(new TextDecoder().decode(b)); });
+    } catch (e) { return Promise.reject(e); }
+  }
+  function draftToPayload(d) {
+    return {
+      v: 1, b: d.baseId, t: clip(d.title, LIMIT.title),
+      s: d.stops.slice(0, LIMIT.stops).map(function (s) {
+        return [s.ref || '', clip(s.name, LIMIT.name), clip(s.memo, LIMIT.memo), clip(s.menu, LIMIT.menu), +s.coord[0].toFixed(5), +s.coord[1].toFixed(5)];
+      })
+    };
+  }
+  // 링크에서 읽은 값은 남이 만든 값이라 길이·좌표를 다시 검사한다
+  function payloadToCourse(p) {
+    if (!p || p.v !== 1 || !Array.isArray(p.s)) throw new Error('bad payload');
+    var base = getCourse(p.b) || state.data.courses[0];
+    var baseStops = {};
+    base.stops.forEach(function (s) { baseStops[s.id] = s; });
+    var stops = p.s.slice(0, LIMIT.stops).map(function (r, i) {
+      var coord = [Number(r[4]), Number(r[5])];
+      if (!inKorea(coord)) throw new Error('bad coord');
+      var ref = baseStops[r[0]];
+      return {
+        id: 'my' + i, ref: ref ? ref.id : '',
+        name: clip(r[1], LIMIT.name) || ('스톱 ' + (i + 1)),
+        category: ref ? ref.category : '내가 추가한 스톱',
+        address: ref ? ref.address : null, addressVerified: ref ? ref.addressVerified : false,
+        coord: coord,
+        feature: clip(r[2], LIMIT.memo) || (ref ? ref.feature : null),
+        menu: clip(r[3], LIMIT.menu) || null,
+        hours: null, closed: null,
+        parking: ref ? ref.parking : null, parkingVerified: ref ? ref.parkingVerified : false,
+        searchQuery: clip(r[1], LIMIT.name)
+      };
+    });
+    if (!stops.length) throw new Error('no stops');
+    var same = stops.length === base.stops.length && stops.every(function (s, i) {
+      return s.coord[0] === base.stops[i].coord[0] && s.coord[1] === base.stops[i].coord[1];
+    });
+    return {
+      id: 'custom', title: clip(p.t, LIMIT.title) || '내 코스', region: base.region + ' · 내 코스',
+      themes: base.themes.slice(), tags: ['내 코스'], color: '#ff7ab6', custom: true,
+      summary: '', camera: base.camera,
+      path: same ? base.path : stops.map(function (s) { return s.coord; }),
+      straight: !same, baseId: base.id, stops: stops
+    };
+  }
+  function installCustom(course, code) {
+    state.customCode = code;
+    var list = state.data.courses.filter(function (c) { return c.id !== 'custom'; });
+    list.unshift(course);
+    state.data.courses = list;
+    buildCourseMarkers(course);
+    if (map.getSource('k3d-courses')) map.getSource('k3d-courses').setData(courseGeoJSON());
+    applyCourseFilter();
+  }
+  function openEditor() {
+    var c = getCourse(state.courseId);
+    if (!c) return;
+    state.draft = {
+      baseId: c.custom ? c.baseId : c.id,
+      title: c.custom ? c.title : '내 ' + c.title,
+      stops: c.stops.map(function (s) {
+        return { ref: c.custom ? s.ref : s.id, name: s.name, memo: c.custom ? (s.feature || '') : '', menu: s.menu || '', coord: s.coord.slice() };
+      })
+    };
+    renderEditor();
+    $('editor').classList.remove('hidden');
+    document.body.classList.add('editor-open');
+  }
+  function closeEditor() {
+    $('editor').classList.add('hidden');
+    document.body.classList.remove('editor-open');
+  }
+  function renderEditor() {
+    var d = state.draft;
+    $('edTitle').value = d.title;
+    var box = $('edStops');
+    box.innerHTML = '';
+    d.stops.forEach(function (s, i) {
+      var row = document.createElement('div');
+      row.className = 'ed-stop';
+      row.innerHTML =
+        '<div class="ed-row1"><span class="ed-num">' + (i + 1) + '</span>' +
+        '<input class="ed-name" maxlength="' + LIMIT.name + '" aria-label="스톱 이름">' +
+        '<button type="button" class="ed-mini" data-a="up" aria-label="위로">↑</button>' +
+        '<button type="button" class="ed-mini" data-a="down" aria-label="아래로">↓</button>' +
+        '<button type="button" class="ed-mini danger" data-a="del" aria-label="삭제">✕</button></div>' +
+        '<input class="ed-menu" maxlength="' + LIMIT.menu + '" placeholder="대표 메뉴 (선택)" aria-label="대표 메뉴">' +
+        '<textarea class="ed-memo" maxlength="' + LIMIT.memo + '" rows="2" placeholder="메모 (선택)" aria-label="메모"></textarea>';
+      row.querySelector('.ed-name').value = s.name;
+      row.querySelector('.ed-menu').value = s.menu;
+      row.querySelector('.ed-memo').value = s.memo;
+      row.querySelector('.ed-name').addEventListener('input', function (e) { s.name = e.target.value; });
+      row.querySelector('.ed-menu').addEventListener('input', function (e) { s.menu = e.target.value; });
+      row.querySelector('.ed-memo').addEventListener('input', function (e) { s.memo = e.target.value; });
+      row.querySelectorAll('.ed-mini').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var a = b.getAttribute('data-a');
+          if (a === 'up' && i > 0) d.stops.splice(i - 1, 0, d.stops.splice(i, 1)[0]);
+          else if (a === 'down' && i < d.stops.length - 1) d.stops.splice(i + 1, 0, d.stops.splice(i, 1)[0]);
+          else if (a === 'del') {
+            if (d.stops.length <= 1) { toast('스톱은 한 곳 이상 있어야 해요'); return; }
+            d.stops.splice(i, 1);
+          }
+          renderEditor();
+        });
+      });
+      box.appendChild(row);
+    });
+    $('edAdd').disabled = d.stops.length >= LIMIT.stops;
+  }
+  $('edTitle').addEventListener('input', function (e) { if (state.draft) state.draft.title = e.target.value; });
+  $('edAdd').addEventListener('click', function () {
+    var d = state.draft;
+    if (!d || d.stops.length >= LIMIT.stops) return;
+    var c = map.getCenter();
+    d.stops.push({ ref: '', name: '새 스톱', memo: '', menu: '', coord: [c.lng, c.lat] });
+    renderEditor();
+    toast('지도 가운데에 스톱을 추가했어요');
+  });
+  $('edClose').addEventListener('click', closeEditor);
+  $('edApply').addEventListener('click', function () {
+    var payload = draftToPayload(state.draft);
+    var course;
+    try { course = payloadToCourse(payload); } catch (e) { toast('스톱 위치가 대한민국 밖이라 만들 수 없어요'); return; }
+    encodeCustom(payload).then(function (code) {
+      installCustom(course, code);
+      closeEditor();
+      selectCourse('custom', { stop: -1 });
+      var url = location.href;
+      copyText(url).then(function () { toast('수정한 코스 링크 복사됐어요!'); }, function () { toast('링크를 만들었어요. 주소창의 링크를 복사해 보내세요'); });
+    });
+  });
+  function loadCustomFromHash(code, opts) {
+    return decodeCustom(code).then(payloadToCourse).then(function (course) {
+      installCustom(course, code);
+      var st = opts && typeof opts.stop === 'number' && opts.stop < course.stops.length ? opts.stop : -1;
+      selectCourse('custom', { stop: st, silent: true });
+      writeHash();
+    }).catch(function () {
+      toast('공유 코스 링크를 읽지 못했어요');
+    });
   }
 
   // ---------- tools ----------
@@ -652,9 +923,11 @@
   window.addEventListener('hashchange', function () {
     var h = readHash();
     if (h.theme && h.theme !== state.theme) setTheme(h.theme, { silent: true });
+    var st0 = h.stop ? parseInt(h.stop, 10) - 1 : -1;
+    if (isNaN(st0)) st0 = -1;
+    if (h.my && h.my !== state.customCode) { loadCustomFromHash(h.my, { stop: st0 }); return; }
     if (h.course && getCourse(h.course)) {
-      var st = h.stop ? parseInt(h.stop, 10) - 1 : -1;
-      if (h.course !== state.courseId || st !== state.stopIndex) selectCourse(h.course, { stop: isNaN(st) ? -1 : st, silent: true });
+      if (h.course !== state.courseId || st0 !== state.stopIndex) selectCourse(h.course, { stop: st0, silent: true });
     }
   });
 
@@ -664,10 +937,14 @@
     renderChips();
     renderCourseList();
     buildMarkers();
+    buildLandmarks();
     var h = readHash();
     if (h.theme === 'night') setTheme('night', { silent: true });
     if (state.styleReady) addCourseLayers();
-    if (h.course && getCourse(h.course)) {
+    if (h.my) {
+      var stm = h.stop ? parseInt(h.stop, 10) - 1 : -1;
+      loadCustomFromHash(h.my, { stop: isNaN(stm) ? -1 : stm });
+    } else if (h.course && getCourse(h.course)) {
       var c = getCourse(h.course);
       var st = h.stop ? parseInt(h.stop, 10) - 1 : -1;
       if (isNaN(st) || st < -1 || st >= c.stops.length) st = -1;

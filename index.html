@@ -8,7 +8,7 @@
   <meta name="theme-color" content="#0b1026" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%230b1026'/%3E%3Cpath d='M14 44 L28 24 L38 36 L50 18' stroke='%233ef2c4' stroke-width='6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="vendor/maplibre-gl.css" />
-  <link rel="stylesheet" href="css/app.css?v=12" />
+  <link rel="stylesheet" href="css/app.css?v=13" />
 </head>
 <body class="theme-day">
   <div id="map" aria-label="대한민국 3D 지도"></div>
@@ -40,6 +40,19 @@
       <span class="muted" id="courseCount"></span>
     </div>
     <div class="course-list" id="courseList"></div>
+    <div class="edit-row hidden" id="editRow"></div>
+  </section>
+
+  <section class="editor hidden" id="editor" aria-label="내 코스로 복사·수정">
+    <div class="ed-head">
+      <strong>내 코스로 복사·수정</strong>
+      <button type="button" class="sc-close" id="edClose" aria-label="닫기">✕</button>
+    </div>
+    <label class="ed-label">코스 이름<input id="edTitle" maxlength="60" /></label>
+    <div class="ed-stops" id="edStops"></div>
+    <button type="button" class="ed-add" id="edAdd">+ 지도 가운데에 스톱 추가</button>
+    <button type="button" class="ed-apply" id="edApply">지도에 적용하고 링크 복사</button>
+    <p class="ed-note">수정한 코스는 서버에 저장되지 않고 링크 안에만 담겨요. 스톱 순서나 개수를 바꾸면 코스선은 스톱끼리 직선으로 이어져요.</p>
   </section>
 
   <aside class="stop-card hidden" id="stopCard" aria-live="polite"></aside>
@@ -67,6 +80,6 @@
     })();
   </script>
   <script src="vendor/maplibre-gl.js"></script>
-  <script src="js/app.js?v=12"></script>
+  <script src="js/app.js?v=13"></script>
 </body>
 </html>
