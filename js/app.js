@@ -10,7 +10,7 @@
     day: 'https://tiles.openfreemap.org/styles/liberty',
     night: 'https://tiles.openfreemap.org/styles/dark'
   };
-  var START_CAMERA = { center: [126.9555, 37.5175], zoom: 13.4, pitch: 60, bearing: -42 };
+  var START_CAMERA = { center: [126.9585, 37.5205], zoom: 13.75, pitch: 60, bearing: -42 };
   var NATION_CAMERA = { center: [127.75, 36.05], zoom: 6.35, pitch: 28, bearing: 0 };
   var KOREA_BOUNDS = [[120.5, 31.0], [134.8, 40.8]];
   var CHECK = '예시 · 확인 필요';
@@ -227,7 +227,7 @@
     var h = ['case', ['>', raw, 0], raw, 14];
     var color = theme === 'night'
       ? ['interpolate', ['linear'], h, 0, '#1b2548', 30, '#25305c', 60, '#2c3b6e', 110, '#3f7fb5', 180, '#56c6e0', 260, '#f0c66e']
-      : ['interpolate', ['linear'], h, 0, '#ffffff', 50, '#f4f6fa', 120, '#e6ebf2', 250, '#dde4ee'];
+      : ['interpolate', ['linear'], h, 0, '#f1f4f8', 50, '#e4eaf2', 120, '#d8e0eb', 250, '#cbd6e5'];
     return {
       'fill-extrusion-color': color,
       'fill-extrusion-height': ['interpolate', ['linear'], ['zoom'], 12.5, 0, 13.4, h],
@@ -604,7 +604,7 @@
       '<button type="button" class="edit-btn" id="scEdit">✏️ ' + (c.id === 'custom' ? '내 코스 다시 수정하기' : '이 코스를 내 코스로 복사·수정') + '</button>' +
       '<div class="sc-foot">' + (c.id === 'custom'
         ? '이 코스는 링크를 만든 사람이 직접 고친 내용이에요. 메뉴·메모는 확인되지 않은 정보일 수 있어요.'
-        : '핀 위치는 OpenStreetMap 장소 기준, 코스선은 자동차 경로 기준이에요. 방문 전 영업시간·운영 여부를 공식 안내에서 확인하세요.') + '</div>';
+        : '핀 위치는 OpenStreetMap 장소 기준, 코스선은 OpenStreetMap 길 경로 기준이에요. 방문 전 영업시간·운영 여부를 공식 안내에서 확인하세요.') + '</div>';
     card.classList.remove('hidden');
     document.body.classList.add('card-open');
     $('coursePanel').classList.add('hidden');
